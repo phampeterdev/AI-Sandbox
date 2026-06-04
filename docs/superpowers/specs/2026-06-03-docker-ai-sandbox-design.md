@@ -29,7 +29,7 @@ A separate firewall/gateway container holding `NET_ADMIN`, with the agent contai
 
 ### Image (`Dockerfile`)
 - Base: `node:22-bookworm-slim` (Node needed for all three CLIs).
-- System packages: `git`, `ripgrep`, `curl`, `ca-certificates`, `jq`, `python3`, `python3-pip`, `iptables`, `ipset`, `dnsutils`, `gosu`, `sudo` (installed but **not** granted to `agent`), `less`, `vim-tiny`.
+- System packages: `git`, `ripgrep`, `curl`, `ca-certificates`, `jq`, `python3`, `python3-pip`, `iptables`, `ipset`, `dnsutils`, `gosu`, `less`, `vim-tiny`. `sudo` is intentionally **not** installed so the agent cannot escalate.
 - Global npm installs: `@anthropic-ai/claude-code`, `@openai/codex`, `@google/gemini-cli`.
 - Creates non-root user `agent` (home `/home/agent`), working dir `/workspace`.
 - Bakes convenience shell aliases into the agent's `.bashrc`:
@@ -39,7 +39,7 @@ A separate firewall/gateway container holding `NET_ADMIN`, with the agent contai
   - (raw binaries remain reachable via their full paths if the unflagged form is wanted.)
 
 ### Isolation / hardening (`docker-compose.yml`)
-- `cap_drop: ALL`, then `cap_add: [NET_ADMIN, NET_RAW]` (used only by the root entrypoint for the firewall).
+- `cap_drop: ALL`, then `cap_add: [NET_ADMIN, NET_RAW, SETUID, SETGID]` — all used only by the root entrypoint during init (`NET_ADMIN`/`NET_RAW` for the firewall, `SETUID`/`SETGID` for `gosu`'s privilege drop). The agent retains none of them after the switch, and `no-new-privileges` prevents regaining any.
 - `security_opt: ["no-new-privileges:true"]`.
 - `pids_limit: 512`.
 - Memory limit 4 GB, CPU limit 2 (configurable via `.env`).
@@ -115,7 +115,7 @@ Claude_sandbox/
 
 - **Filesystem:** agent can only modify `./workspace`; the rest of macOS is invisible.
 - **Network:** default-deny egress; only the AI providers, package registries, and GitHub are reachable. Exfiltration to an arbitrary host is blocked.
-- **Privilege:** agent runs non-root, no `sudo`, `no-new-privileges`, all capabilities dropped except the two the root entrypoint needs once for the firewall.
+- **Privilege:** agent runs non-root, no `sudo`, `no-new-privileges`, all capabilities dropped except the few the root entrypoint needs once during init (firewall + privilege drop); the agent process holds none of them.
 - **No host trust handoff:** no Docker socket, no SSH keys, no host home mounted.
 - **Persistence:** logins and config persist (named volume); work persists (workspace bind mount); the container itself is disposable.
 

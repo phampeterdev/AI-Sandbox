@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+#
+# sandbox — host-side wrapper around docker compose for the AI sandbox.
+#
+#   ./sandbox build       build (or rebuild) the image
+#   ./sandbox rebuild     rebuild from scratch (no cache)
+#   ./sandbox             open a firewalled shell (cwd /workspace)   [default]
+#   ./sandbox shell       same as above
+#   ./sandbox login       open a shell with the OAuth port published + login hints
+#   ./sandbox claude ...  run Claude Code in --dangerously-skip-permissions mode
+#   ./sandbox codex ...   run Codex in --dangerously-bypass-approvals-and-sandbox mode
+#   ./sandbox gemini ...  run Gemini in --yolo mode
+#   ./sandbox clean       stop and delete the persistent volume (logins/history)
+#   ./sandbox <anything>  run an arbitrary command inside the sandbox
+#
+set -euo pipefail
+cd "$(dirname "$0")"
+
+# Prefer `docker compose` (v2); fall back to legacy `docker-compose`.
+if docker compose version >/dev/null 2>&1; then
+  DC=(docker compose)
+elif command -v docker-compose >/dev/null 2>&1; then
+  DC=(docker-compose)
+else
+  echo "error: docker compose not found. Is Docker Desktop running?" >&2
+  exit 1
+fi
+
+run()  { exec "${DC[@]}" run --rm --service-ports sandbox "$@"; }
+
+cmd="${1:-shell}"; shift || true
+case "$cmd" in
+  build)            exec "${DC[@]}" build "$@" ;;
+  rebuild)          exec "${DC[@]}" build --no-cache "$@" ;;
+  shell|sh)         run bash ;;
+  login)            exec "${DC[@]}" run --rm --service-ports -e SANDBOX_LOGIN=1 sandbox bash ;;
+  claude)           run claude --dangerously-skip-permissions "$@" ;;
+  codex)            run codex --dangerously-bypass-approvals-and-sandbox "$@" ;;
+  gemini)           run gemini --yolo "$@" ;;
+  clean)            exec "${DC[@]}" down -v "$@" ;;
+  -h|--help|help)   sed -n '3,18p' "$0" ;;
+  *)                run "$cmd" "$@" ;;
+esac

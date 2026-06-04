@@ -1,0 +1,52 @@
+services:
+  sandbox:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ai-sandbox:latest
+    init: true
+
+    # --- Privilege / capability hardening ---------------------------------
+    cap_drop:
+      - ALL
+    cap_add:
+      # All four are used ONLY by the root entrypoint during init; once it drops
+      # to the non-root agent user (gosu), the agent retains NONE of them, and
+      # no-new-privileges prevents regaining any.
+      - NET_ADMIN   # build the egress firewall
+      - NET_RAW
+      - SETUID      # gosu: drop root -> agent
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+
+    # --- Resource caps (override in .env) ---------------------------------
+    pids_limit: 512
+    mem_limit: ${SANDBOX_MEM:-4g}
+    cpus: ${SANDBOX_CPUS:-2}
+
+    stop_grace_period: 5s
+
+    # --- OAuth callback (published on localhost only, not the LAN) ---------
+    ports:
+      - "127.0.0.1:${OAUTH_PORT:-54545}:${OAUTH_PORT:-54545}"
+
+    environment:
+      - OAUTH_PORT=${OAUTH_PORT:-54545}
+      # Optional API-key fallback; empty unless set in .env (OAuth is primary).
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GOOGLE_API_KEY=${GEMINI_API_KEY:-}
+
+    # --- Mounts: ONLY the workspace + a persistent home volume ------------
+    volumes:
+      - ./workspace:/workspace          # the only host path exposed to the agent
+      - agent-home:/home/agent          # persists OAuth logins, config, history
+
+    working_dir: /workspace
+    stdin_open: true
+    tty: true
+
+volumes:
+  agent-home:
