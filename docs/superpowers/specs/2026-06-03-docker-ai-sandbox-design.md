@@ -93,7 +93,7 @@ The wrinkle: OAuth flows open a browser on the Mac and redirect to `localhost:<p
 ## File layout
 
 ```
-Claude_sandbox/
+AI-Sandbox/
 ├── Dockerfile
 ├── docker-compose.yml
 ├── sandbox                     # host wrapper (chmod +x)

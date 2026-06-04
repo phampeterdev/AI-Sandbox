@@ -1,3 +1,7 @@
+# Pin the project name so the volume/network names don't depend on the folder
+# name (renaming the folder won't orphan your persisted logins).
+name: ai-sandbox
+
 services:
   sandbox:
     build:
