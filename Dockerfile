@@ -1,5 +1,12 @@
 # syntax=docker/dockerfile:1
-FROM node:22-bookworm-slim
+
+# --- Base image (pinned by digest for reproducible builds) -----------------
+# Multi-arch index digest for node:22-bookworm-slim (covers linux/amd64 +
+# linux/arm64/v8), captured 2026-06-05. Pinning the digest means the base never
+# silently drifts between builds. To refresh:
+#   docker buildx imagetools inspect node:22-bookworm-slim   # copy "Digest:"
+ARG NODE_IMAGE=node:22-bookworm-slim@sha256:7af03b14a13c8cdd38e45058fd957bf00a72bbe17feac43b1c15a689c029c732
+FROM ${NODE_IMAGE}
 
 # --- System packages -------------------------------------------------------
 # iptables/ipset/dnsutils: egress firewall. gosu: drop root -> agent.
@@ -24,11 +31,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         tini \
     && rm -rf /var/lib/apt/lists/*
 
-# --- AI agent CLIs (global) ------------------------------------------------
+# --- AI agent CLIs (global, version-pinned) --------------------------------
+# Pinned to exact versions so builds are reproducible and a surprise upstream
+# release never silently enters the sandbox. Bump these (and rebuild) to update;
+# override at build time with e.g. --build-arg CLAUDE_CODE_VERSION=x.y.z.
+ARG CLAUDE_CODE_VERSION=2.1.165
+ARG CODEX_VERSION=0.137.0
+ARG GEMINI_CLI_VERSION=0.45.1
 RUN npm install -g \
-        @anthropic-ai/claude-code \
-        @openai/codex \
-        @google/gemini-cli \
+        @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
+        @openai/codex@${CODEX_VERSION} \
+        @google/gemini-cli@${GEMINI_CLI_VERSION} \
     && npm cache clean --force
 
 # --- Non-root user ---------------------------------------------------------

@@ -88,10 +88,14 @@ to **paste a code** instead of using a redirect, that works too and needs no por
   home, no SSH keys, no Docker socket. A separate named volume holds the agent's
   config/credentials so the rest of the container stays disposable.
 - **Network:** at startup the root entrypoint runs `scripts/init-firewall.sh`,
-  which sets `iptables` egress policy to DROP and allows outbound only to the
-  resolved IPs of an allowlist (see the top of that file). It verifies on boot
-  that an allowed host connects and a blocked host (`example.com`) does not — if
-  the block fails, the container **refuses to start**.
+  which sets egress policy to DROP and allows outbound only to the resolved IPs
+  of an allowlist (see the top of that file). The container is **dual-stack**
+  (`enable_ipv6` on its Docker network), and IPv4 (`iptables`) and IPv6
+  (`ip6tables`) are firewalled identically — v6 egress works but is held to the
+  same allowlist, so it can't be used to slip past the filter. It verifies on
+  boot that an allowed host connects and a blocked host (`example.com`) is
+  unreachable over **both v4 and v6** — if the block fails, the container
+  **refuses to start**.
 - **Privilege:** the entrypoint sets up the firewall as root, then drops to the
   non-root `agent` user via `gosu`. `agent` has no `sudo`, so it cannot alter the
   firewall. `cap_drop: ALL` + `no-new-privileges` + a PID limit further contain it.
@@ -100,6 +104,20 @@ to **paste a code** instead of using a redirect, that works too and needs no por
 
 Edit the `ALLOWED_DOMAINS` array at the top of `scripts/init-firewall.sh`, then
 `./sandbox rebuild` (or just restart — the firewall re-runs each start).
+
+### Updating the AI CLIs
+
+The three CLIs and the base image are **version-pinned** in the `Dockerfile`
+(via `CLAUDE_CODE_VERSION` / `CODEX_VERSION` / `GEMINI_CLI_VERSION` and a
+digest-pinned `node:22-bookworm-slim`) so builds are reproducible and no
+surprise upstream release silently enters the sandbox. To update, bump those
+values at the top of the `Dockerfile` and run `./sandbox rebuild`. To pin a new
+base image digest: `docker buildx imagetools inspect node:22-bookworm-slim` and
+copy the `Digest:` line. You can also override per-build without editing:
+
+```bash
+docker compose build --build-arg CLAUDE_CODE_VERSION=2.1.170
+```
 
 ## Known limitations
 

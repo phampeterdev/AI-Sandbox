@@ -48,9 +48,19 @@ services:
       - ./workspace:/workspace          # the only host path exposed to the agent
       - agent-home:/home/agent          # persists OAuth logins, config, history
 
+    # Dual-stack network: the container gets an IPv6 address so v6 egress works.
+    # The firewall (init-firewall.sh) applies the SAME default-deny + allowlist
+    # to IPv6 via ip6tables, so enabling v6 here does not widen the blast radius.
+    networks:
+      - sandbox-net
+
     working_dir: /workspace
     stdin_open: true
     tty: true
+
+networks:
+  sandbox-net:
+    enable_ipv6: true                   # Docker auto-assigns a ULA subnet (v6)
 
 volumes:
   agent-home:
