@@ -39,7 +39,7 @@ A separate firewall/gateway container holding `NET_ADMIN`, with the agent contai
   - (raw binaries remain reachable via their full paths if the unflagged form is wanted.)
 
 ### Isolation / hardening (`docker-compose.yml`)
-- `cap_drop: ALL`, then `cap_add: [NET_ADMIN, NET_RAW, SETUID, SETGID]` — all used only by the root entrypoint during init (`NET_ADMIN`/`NET_RAW` for the firewall, `SETUID`/`SETGID` for `gosu`'s privilege drop). The agent retains none of them after the switch, and `no-new-privileges` prevents regaining any.
+- `cap_drop: ALL`, then `cap_add: [NET_ADMIN, NET_RAW, SETUID, SETGID, KILL]`. `NET_ADMIN`/`NET_RAW` (firewall) and `SETUID`/`SETGID` (`gosu`'s privilege drop) are used only by the root entrypoint during init. `KILL` is held for the container's lifetime by PID 1 (docker-init/tini, see `init: true`): tini stays root while the agent runs as uid 1001, and without `CAP_KILL` a root process may not signal a different-uid process — so the first signal tini forwards (terminal resize, `SIGTERM` on shutdown, child reaping) fails with `EPERM` and tini dies fatally (`[FATAL tini (1)] Unexpected error when forwarding signal: 'Operation not permitted'`), killing the container. The agent still drops to **zero** capabilities after the `gosu` switch (verified: `CapEff: 0000000000000000`), and `no-new-privileges` prevents regaining any.
 - `security_opt: ["no-new-privileges:true"]`.
 - `pids_limit: 512`.
 - Memory limit 4 GB, CPU limit 2 (configurable via `.env`).
@@ -115,7 +115,7 @@ AI-Sandbox/
 
 - **Filesystem:** agent can only modify `./workspace`; the rest of macOS is invisible.
 - **Network:** default-deny egress; only the AI providers, package registries, and GitHub are reachable. Exfiltration to an arbitrary host is blocked.
-- **Privilege:** agent runs non-root, no `sudo`, `no-new-privileges`, all capabilities dropped except the few the root entrypoint needs once during init (firewall + privilege drop); the agent process holds none of them.
+- **Privilege:** agent runs non-root, no `sudo`, `no-new-privileges`, all capabilities dropped except the few the root entrypoint needs during init (firewall + privilege drop) plus `KILL` for PID-1 tini's signal forwarding; the agent process itself holds none of them.
 - **No host trust handoff:** no Docker socket, no SSH keys, no host home mounted.
 - **Persistence:** logins and config persist (named volume); work persists (workspace bind mount); the container itself is disposable.
 

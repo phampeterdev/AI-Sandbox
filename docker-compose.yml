@@ -14,13 +14,22 @@ services:
     cap_drop:
       - ALL
     cap_add:
-      # All four are used ONLY by the root entrypoint during init; once it drops
-      # to the non-root agent user (gosu), the agent retains NONE of them, and
-      # no-new-privileges prevents regaining any.
+      # NET_ADMIN/NET_RAW/SETUID/SETGID are used ONLY by the root entrypoint
+      # during init; once it drops to the non-root agent user (gosu), the agent
+      # retains NONE of them, and no-new-privileges prevents regaining any.
       - NET_ADMIN   # build the egress firewall
       - NET_RAW
       - SETUID      # gosu: drop root -> agent
       - SETGID
+      # KILL is held for the container's lifetime by PID 1 (docker-init/tini,
+      # from `init: true`). tini stays root while the agent runs as uid 1001;
+      # without CAP_KILL a root process may not signal a different-uid process,
+      # so the first signal tini forwards (terminal resize, SIGTERM on shutdown,
+      # reaping children) fails with EPERM — "[FATAL tini (1)] Unexpected error
+      # when forwarding signal: 'Operation not permitted'" — and tini exits,
+      # killing the container and freezing any attached terminal. The agent
+      # still drops to zero capabilities, so this does not weaken the sandbox.
+      - KILL        # PID-1 tini -> forward signals to the non-root agent
     security_opt:
       - no-new-privileges:true
 
